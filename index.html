@@ -179,7 +179,17 @@ function buildDatasets(){
   const order = Object.keys(cm).filter(k => groups[k]);
   return order.map(k => {
     const col = cm[k];
-    const pts = groups[k].sort((a,b)=>a.lap-b.lap).map(r => ({x: r.lap, y: r.time, car: r.car, driver: r.driver}));
+    // sort by lap, then break the line wherever laps aren't consecutive
+    // (e.g. a driver was in the other car for those laps) — separate segments,
+    // same colour, instead of one misleading line drawn across missing laps.
+    const sorted = groups[k].sort((a,b)=>a.lap-b.lap);
+    const pts = [];
+    sorted.forEach((r, i) => {
+      if (i > 0 && r.lap - sorted[i-1].lap > 1) {
+        pts.push({x: (r.lap + sorted[i-1].lap) / 2, y: null}); // gap -> break line
+      }
+      pts.push({x: r.lap, y: r.time, car: r.car, driver: r.driver});
+    });
     return {
       label: k,
       data: pts,
@@ -192,7 +202,7 @@ function buildDatasets(){
       pointHoverRadius: 7,
       borderWidth: 2,
       tension: 0.25,
-      spanGaps: true,
+      spanGaps: false,
     };
   });
 }
