@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track Day Lap Times — Art & Niko</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --surface-1: #fcfcfb;
+    --page: #f9f9f7;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --border: rgba(11,11,11,0.10);
+    /* categorical slots */
+    --c-blue: #2a78d6;
+    --c-aqua: #1baf7a;
+    --c-yellow: #eda100;
+    --c-red: #e34948;
+    --c-orange: #eb6834;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-1: #1a1a19;
+      --page: #0d0d0d;
+      --text-primary: #ffffff;
+      --text-secondary: #c3c2b7;
+      --muted: #898781;
+      --grid: #2c2c2a;
+      --axis: #383835;
+      --border: rgba(255,255,255,0.10);
+      --c-blue: #3987e5;
+      --c-aqua: #199e70;
+      --c-yellow: #c98500;
+      --c-red: #e66767;
+      --c-orange: #d95926;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+  header h1 { font-size: 1.7rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  header p { margin: 0; color: var(--text-secondary); font-size: 0.95rem; }
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin-top: 20px;
+  }
+  /* stat tiles */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 12px; margin-top: 20px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .tile .label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .tile .value { font-size: 1.5rem; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .sub { font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px; }
+  .tile .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align: baseline; }
+  /* controls */
+  .controls { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin-bottom: 8px; }
+  .ctl-group { display: flex; flex-direction: column; gap: 6px; }
+  .ctl-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 2px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  label.chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 6px 12px; font-size: 0.88rem; cursor: pointer; user-select: none;
+    background: transparent; transition: background 0.12s, border-color 0.12s;
+  }
+  label.chip:hover { background: color-mix(in srgb, var(--text-primary) 6%, transparent); }
+  label.chip input { accent-color: var(--c-blue); margin: 0; }
+  label.chip .swatch { width: 10px; height: 10px; border-radius: 3px; }
+  .chart-box { position: relative; height: 420px; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 0.82rem; }
+  a { color: var(--c-blue); }
+  @media (max-width: 560px) { .chart-box { height: 340px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Track Day Lap Times</h1>
+    <p>Two drivers — <strong>Art</strong> &amp; <strong>Niko</strong> — swapping between an <strong>MX-5</strong> and a <strong>Focus RS</strong>. Lap times over the session.</p>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card">
+    <div class="controls">
+      <div class="ctl-group">
+        <span class="ctl-title">Group / colour by</span>
+        <div class="chips" id="groupBy">
+          <label class="chip"><input type="radio" name="grp" value="drivercar" checked> Driver &amp; Car</label>
+          <label class="chip"><input type="radio" name="grp" value="driver"> Driver</label>
+          <label class="chip"><input type="radio" name="grp" value="car"> Car</label>
+        </div>
+      </div>
+      <div class="ctl-group">
+        <span class="ctl-title">Drivers</span>
+        <div class="chips" id="fDrivers"></div>
+      </div>
+      <div class="ctl-group">
+        <span class="ctl-title">Cars</span>
+        <div class="chips" id="fCars"></div>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="chart"></canvas></div>
+  </div>
+
+  <footer>
+    Source: <code>Czasy.xlsx</code> · missing laps (no in-car camera) are omitted, leaving gaps in the lines.
+    Built as a static page — see <a href="README.md">README</a>.
+  </footer>
+</div>
+
+<script>
+const DRIVERS = ["Art", "Niko"];
+const CARS = ["MX-5", "Focus RS"];
+
+// color roles pulled from CSS so light/dark stays in one place
+function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+// fixed colour assignment per entity, per grouping mode (colour follows the entity, never rank)
+function colorMap(){
+  return {
+    driver: { "Art": cssVar('--c-blue'), "Niko": cssVar('--c-red') },
+    car:    { "MX-5": cssVar('--c-blue'), "Focus RS": cssVar('--c-orange') },
+    drivercar: {
+      "Art · MX-5":      cssVar('--c-blue'),
+      "Art · Focus RS":  cssVar('--c-yellow'),
+      "Niko · MX-5":     cssVar('--c-aqua'),
+      "Niko · Focus RS": cssVar('--c-red'),
+    }
+  };
+}
+
+let DATA = [];
+let chart = null;
+
+const state = {
+  groupBy: "drivercar",
+  drivers: new Set(DRIVERS),
+  cars: new Set(CARS),
+};
+
+function fmt(t){
+  const m = Math.floor(t/60);
+  const s = (t % 60);
+  return m > 0 ? `${m}:${s.toFixed(3).padStart(6,'0')}` : s.toFixed(3);
+}
+
+function keyFor(rec){
+  if (state.groupBy === "driver") return rec.driver;
+  if (state.groupBy === "car") return rec.car;
+  return `${rec.driver} · ${rec.car}`;
+}
+
+function filtered(){
+  return DATA.filter(r => state.drivers.has(r.driver) && state.cars.has(r.car));
+}
+
+function buildDatasets(){
+  const cm = colorMap()[state.groupBy];
+  const groups = {};
+  for (const r of filtered()){
+    const k = keyFor(r);
+    (groups[k] ||= []).push(r);
+  }
+  // preserve a stable, meaningful order
+  const order = Object.keys(cm).filter(k => groups[k]);
+  return order.map(k => {
+    const col = cm[k];
+    const pts = groups[k].sort((a,b)=>a.lap-b.lap).map(r => ({x: r.lap, y: r.time, car: r.car, driver: r.driver}));
+    return {
+      label: k,
+      data: pts,
+      borderColor: col,
+      backgroundColor: col,
+      pointBackgroundColor: col,
+      pointBorderColor: cssVar('--surface-1'),
+      pointBorderWidth: 2,
+      pointRadius: 5,
+      pointHoverRadius: 7,
+      borderWidth: 2,
+      tension: 0.25,
+      spanGaps: true,
+    };
+  });
+}
+
+function renderChart(){
+  const ds = buildDatasets();
+  const cfg = {
+    type: 'line',
+    data: { datasets: ds },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'nearest', intersect: false },
+      scales: {
+        x: {
+          type: 'linear',
+          title: { display: true, text: 'Lap number', color: cssVar('--text-secondary') },
+          ticks: { stepSize: 1, color: cssVar('--muted'), precision: 0 },
+          grid: { color: cssVar('--grid') },
+          border: { color: cssVar('--axis') },
+        },
+        y: {
+          title: { display: true, text: 'Lap time', color: cssVar('--text-secondary') },
+          ticks: { color: cssVar('--muted'), callback: v => fmt(v) },
+          grid: { color: cssVar('--grid') },
+          border: { color: cssVar('--axis') },
+        }
+      },
+      plugins: {
+        legend: {
+          position: 'top', align: 'end',
+          labels: { color: cssVar('--text-primary'), usePointStyle: true, pointStyleWidth: 10, boxHeight: 7 }
+        },
+        tooltip: {
+          callbacks: {
+            title: items => `Lap ${items[0].parsed.x}`,
+            label: it => {
+              const d = it.raw;
+              return `${d.driver} · ${d.car}: ${fmt(d.y)}`;
+            }
+          }
+        }
+      }
+    }
+  };
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById('chart'), cfg);
+  // insurance against a container that hasn't laid out yet at build time
+  requestAnimationFrame(() => { if (chart) chart.resize(); });
+}
+window.addEventListener('load', () => { if (chart) chart.resize(); });
+
+function renderTiles(){
+  const rows = filtered();
+  const best = arr => arr.length ? Math.min(...arr.map(r=>r.time)) : null;
+  const cm = colorMap();
+  const tiles = [];
+  // fastest lap overall
+  if (rows.length){
+    const fastest = rows.reduce((a,b)=> b.time<a.time?b:a);
+    tiles.push({label:'Fastest lap', value: fmt(fastest.time), sub:`${fastest.driver} · ${fastest.car} (lap ${fastest.lap})`, color: cm.drivercar[`${fastest.driver} · ${fastest.car}`]});
+  }
+  // best per driver
+  for (const d of DRIVERS){
+    if (!state.drivers.has(d)) continue;
+    const b = best(rows.filter(r=>r.driver===d));
+    if (b!=null) tiles.push({label:`${d} — best`, value: fmt(b), sub:`${rows.filter(r=>r.driver===d).length} laps`, color: cm.driver[d]});
+  }
+  // best per car
+  for (const c of CARS){
+    if (!state.cars.has(c)) continue;
+    const b = best(rows.filter(r=>r.car===c));
+    if (b!=null) tiles.push({label:`${c} — best`, value: fmt(b), sub:`${rows.filter(r=>r.car===c).length} laps`, color: cm.car[c]});
+  }
+  document.getElementById('tiles').innerHTML = tiles.map(t =>
+    `<div class="tile"><div class="label"><span class="dot" style="background:${t.color}"></span>${t.label}</div>`+
+    `<div class="value">${t.value}</div><div class="sub">${t.sub}</div></div>`
+  ).join('');
+}
+
+function refresh(){ renderTiles(); renderChart(); }
+
+function buildFilterChips(){
+  const cm = colorMap();
+  document.getElementById('fDrivers').innerHTML = DRIVERS.map(d =>
+    `<label class="chip"><input type="checkbox" data-kind="driver" value="${d}" checked>`+
+    `<span class="swatch" style="background:${cm.driver[d]}"></span>${d}</label>`).join('');
+  document.getElementById('fCars').innerHTML = CARS.map(c =>
+    `<label class="chip"><input type="checkbox" data-kind="car" value="${c}" checked>`+
+    `<span class="swatch" style="background:${cm.car[c]}"></span>${c}</label>`).join('');
+
+  document.querySelectorAll('input[data-kind]').forEach(el => {
+    el.addEventListener('change', e => {
+      const set = e.target.dataset.kind === 'driver' ? state.drivers : state.cars;
+      e.target.checked ? set.add(e.target.value) : set.delete(e.target.value);
+      refresh();
+    });
+  });
+  document.querySelectorAll('input[name="grp"]').forEach(el => {
+    el.addEventListener('change', e => { state.groupBy = e.target.value; refresh(); });
+  });
+}
+
+// re-theme on OS light/dark switch
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { buildFilterChips(); refresh(); });
+
+fetch('data.json')
+  .then(r => r.json())
+  .then(d => { DATA = d; buildFilterChips(); refresh(); })
+  .catch(err => {
+    document.querySelector('.chart-box').innerHTML =
+      '<p style="color:var(--c-red)">Could not load data.json. If opening locally via file://, run a local server (see README) — browsers block fetch() from files.</p>';
+    console.error(err);
+  });
+</script>
+</body>
+</html>
