@@ -82,6 +82,15 @@
   .chart-box { position: relative; height: 420px; }
   footer { margin-top: 28px; color: var(--muted); font-size: 0.82rem; }
   a { color: var(--c-blue); }
+  .watch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; }
+  .watch-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--c-red); color: #fff; text-decoration: none;
+    padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 0.92rem;
+    transition: filter 0.12s;
+  }
+  .watch-btn:hover { filter: brightness(1.08); }
+  .watch-note { color: var(--muted); font-size: 0.82rem; }
   @media (max-width: 560px) { .chart-box { height: 340px; } }
 </style>
 </head>
@@ -90,6 +99,10 @@
   <header>
     <h1>Track Day Lap Times</h1>
     <p>Two drivers — <strong>Art</strong> &amp; <strong>Niko</strong> — swapping between an <strong>MX-5</strong> and a <strong>Focus RS</strong>. Lap times over the session.</p>
+    <p class="watch-row">
+      <a class="watch-btn" href="https://youtu.be/C1DkHtmURYg" target="_blank" rel="noopener">🎥 Watch onboard footage</a>
+      <span class="watch-note">Private video — you'll need to be signed in to an invited Google account.</span>
+    </p>
   </header>
 
   <div class="tiles" id="tiles"></div>
